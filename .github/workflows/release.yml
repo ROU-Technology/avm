@@ -17,13 +17,13 @@ jobs:
       matrix:
         include:
           - host: linux-x86_64
-            runner: ubuntu-24.04
+            runner: blacksmith-2vcpu-ubuntu-2404
             target: x86_64-linux
           - host: linux-arm64
-            runner: ubuntu-24.04-arm
+            runner: blacksmith-2vcpu-ubuntu-2404-arm
             target: aarch64-linux
           - host: macos-arm64
-            runner: macos-14
+            runner: blacksmith-6vcpu-macos-latest;scheduling=flex
             target: aarch64-macos
           - host: windows-x86_64
             runner: windows-latest
