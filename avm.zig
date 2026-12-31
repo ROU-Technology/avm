@@ -571,9 +571,12 @@ fn extractTarGz(ctx: *Ctx, gz: []const u8, dest_dir: []const u8) !void {
                 var trimmed = raw_name;
                 while (std.mem.startsWith(u8, trimmed, "./")) trimmed = trimmed[2..];
                 while (trimmed.len > 0 and trimmed[trimmed.len - 1] == '/') trimmed = trimmed[0 .. trimmed.len - 1];
-                if (trimmed.len == 0 or std.mem.eql(u8, trimmed, ".")) continue;
-                const full = try join(ctx, &.{ dest_dir, try sanitizeTarPath(ctx, raw_name) });
-                try mkdirAllAbs(ctx, full);
+                // NOTE: no `continue` here — the offset advance below must run
+                // for every entry, root included.
+                if (trimmed.len != 0 and !std.mem.eql(u8, trimmed, ".")) {
+                    const full = try join(ctx, &.{ dest_dir, try sanitizeTarPath(ctx, raw_name) });
+                    try mkdirAllAbs(ctx, full);
+                }
             },
             '0', 0 => { // regular file
                 const joined_name = if (prefix.len > 0)
