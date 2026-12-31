@@ -72,7 +72,10 @@ printf 'x\n' > "$bundle/lib/araba/placeholder.txt"
 
 mirror=$tmp/mirror
 mkdir -p "$mirror"
-(cd "$bundle" && tar -czf "$mirror/araba-$host.tar.gz" bin lib)
+# Archive with `tar -C bundle .` (leading ./ entries, incl. the ./ root
+# entry) to match the real published bundles — regression coverage for the
+# UnsafeTarPath root-entry bug.
+(cd "$bundle" && tar -czf "$mirror/araba-$host.tar.gz" .)
 if command -v sha256sum >/dev/null 2>&1; then
     sha=$(sha256sum "$mirror/araba-$host.tar.gz" | awk '{print $1}')
 else

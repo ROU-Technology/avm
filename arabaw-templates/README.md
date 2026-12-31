@@ -43,7 +43,7 @@ For tool = `araba` | `araba-lsp` | `araba-dap`:
 ```aon
 .{
     .version = "0.1.0",
-    .dist_url = "https://github.com/SOG-web/araba-dist/releases/download/v0.1.0",
+    .dist_url = "https://github.com/ROU-Technology/araba-dist/releases/download/v0.1.0",
     .sha256 = .{
         .linux_x86_64 = "<sha256 of araba-linux-x86_64.tar.gz>",
         .linux_arm64 = "<sha256>",

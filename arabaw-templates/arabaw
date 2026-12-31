@@ -113,7 +113,7 @@ download_toolchain() {
     # success, leaves no partial state behind on failure.
     [ -n "$pin_version" ] || die "no .araba-toolchain pin found (looked in $root and ancestors of $PWD); run 'avm wrapper init' or create one"
     dist_url=$pin_dist_url
-    [ -n "$dist_url" ] || dist_url="https://github.com/SOG-web/araba-dist/releases/download/v$pin_version"
+    [ -n "$dist_url" ] || dist_url="https://github.com/ROU-Technology/araba-dist/releases/download/v$pin_version"
     dist_url=${dist_url%/}
     url="$dist_url/$archive_name"
 

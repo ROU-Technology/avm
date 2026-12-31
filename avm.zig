@@ -459,7 +459,7 @@ fn parseSums(text: []const u8, archive: []const u8) ?[]const u8 {
 }
 
 fn defaultDistUrl(ctx: *Ctx, version: []const u8) ![]const u8 {
-    return std.fmt.allocPrint(ctx.alloc, "https://github.com/SOG-web/araba-dist/releases/download/v{s}", .{version});
+    return std.fmt.allocPrint(ctx.alloc, "https://github.com/ROU-Technology/araba-dist/releases/download/v{s}", .{version});
 }
 
 fn joinUrl(ctx: *Ctx, base: []const u8, leaf: []const u8) ![]const u8 {
@@ -561,10 +561,18 @@ fn extractTarGz(ctx: *Ctx, gz: []const u8, dest_dir: []const u8) !void {
             'x', 'g' => { // pax extended header: skip
             },
             '5' => { // directory
-                const full = if (prefix.len > 0)
-                    try join(ctx, &.{ dest_dir, try sanitizeTarPath(ctx, try std.fmt.allocPrint(ctx.alloc, "{s}/{s}", .{ prefix, name })) })
+                // Archives created with `tar -C dir .` start with a `./` entry
+                // for the root itself; that names dest_dir and is skipped, not
+                // an unsafe path.
+                const raw_name = if (prefix.len > 0)
+                    try std.fmt.allocPrint(ctx.alloc, "{s}/{s}", .{ prefix, name })
                 else
-                    try join(ctx, &.{ dest_dir, try sanitizeTarPath(ctx, name) });
+                    name;
+                var trimmed = raw_name;
+                while (std.mem.startsWith(u8, trimmed, "./")) trimmed = trimmed[2..];
+                while (trimmed.len > 0 and trimmed[trimmed.len - 1] == '/') trimmed = trimmed[0 .. trimmed.len - 1];
+                if (trimmed.len == 0 or std.mem.eql(u8, trimmed, ".")) continue;
+                const full = try join(ctx, &.{ dest_dir, try sanitizeTarPath(ctx, raw_name) });
                 try mkdirAllAbs(ctx, full);
             },
             '0', 0 => { // regular file

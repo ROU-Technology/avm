@@ -1,10 +1,10 @@
 # One-command installer for avm (Araba Version Manager) + toolchain shims (Windows).
 #
-#   irm https://github.com/SOG-web/avm/releases/latest/download/install.ps1 | iex
+#   irm https://github.com/ROU-Technology/avm/releases/latest/download/install.ps1 | iex
 #   .\install.ps1 -Version 0.1.0 -NoModifyPath
 #
 # Downloads avm-windows-x86_64.zip and avm-windows-x86_64-SHA256SUMS from a
-# SOG-web/avm release, verifies the SHA-256, installs `avm.exe` plus the
+# ROU-Technology/avm release, verifies the SHA-256, installs `avm.exe` plus the
 # `araba`/`araba-lsp`/`araba-dap` shims into %USERPROFILE%\.avm\bin, and
 # (unless -NoModifyPath) adds that directory to the user PATH. The shims
 # resolve the pinned toolchain per project (.araba-toolchain /
@@ -12,7 +12,7 @@
 #
 # Environment:
 #   AVM_HOME                 install root (default: %USERPROFILE%\.avm)
-#   AVM_REPO                 GitHub owner/name (default: SOG-web/avm)
+#   AVM_REPO                 GitHub owner/name (default: ROU-Technology/avm)
 #   AVM_DOWNLOAD_BASE_URL    directory URL holding release assets (https://
 #                            or file://); overrides -Version.
 [CmdletBinding()]
@@ -27,7 +27,7 @@ $ProgressPreference = 'SilentlyContinue'
 function Say([string]$Message) { Write-Host "avm-install: $Message" }
 function Fail([string]$Message) { throw "avm-install: error: $Message" }
 
-$Repo = if ($env:AVM_REPO) { $env:AVM_REPO } else { 'SOG-web/avm' }
+$Repo = if ($env:AVM_REPO) { $env:AVM_REPO } else { 'ROU-Technology/avm' }
 $AvmHome = if ($env:AVM_HOME) { $env:AVM_HOME } else { Join-Path $env:USERPROFILE '.avm' }
 
 if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
@@ -106,7 +106,7 @@ try {
     }
 
     Say "done. Next steps:"
-    Say "  avm install <version>   # fetch a toolchain (see SOG-web/araba-dist)"
+    Say "  avm install <version>   # fetch a toolchain (see ROU-Technology/araba-dist)"
     Say "  avm env --shell powershell   # print the PATH snippet"
 } finally {
     Remove-Item -LiteralPath $Work -Recurse -Force -ErrorAction SilentlyContinue

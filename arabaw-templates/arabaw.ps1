@@ -86,7 +86,7 @@ function Download-Toolchain {
     }
     $distUrl = $PinDistUrl
     if (-not $distUrl) {
-        $distUrl = "https://github.com/SOG-web/araba-dist/releases/download/v$PinVersion"
+        $distUrl = "https://github.com/ROU-Technology/araba-dist/releases/download/v$PinVersion"
     }
     $distUrl = $distUrl.TrimEnd('/')
     $url = "$distUrl/$ArchiveName"

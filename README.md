@@ -65,7 +65,7 @@ URLs keep their `https://`):
 ```aon
 .{
     .version = "0.1.0",
-    .dist_url = "https://github.com/SOG-web/araba-dist/releases/download/v0.1.0",
+    .dist_url = "https://github.com/ROU-Technology/araba-dist/releases/download/v0.1.0",
     .sha256 = .{
         .linux_x86_64 = "<sha256 of araba-linux-x86_64.tar.gz>",
         .linux_arm64 = "<sha256>",
@@ -95,30 +95,3 @@ URLs keep their `https://`):
 sh tools/avm/test_avm.sh       # builds avm, fake file:// mirror, shim+manager checks
 sh tools/arabaw/test_arabaw.sh # wrapper script checks
 ```
-
-## Install (recommended)
-
-```sh
-curl -fsSL https://github.com/SOG-web/avm/releases/latest/download/install.sh | sh
-avm install 0.1.0
-avm use 0.1.0
-```
-
-`install.sh` (POSIX) / `install.ps1` (Windows) fetch the `avm` binary for
-your host from this repo's releases, verify its SHA-256, and install `avm`
-plus the `araba` / `araba-lsp` / `araba-dap` shims into `~/.avm/bin`.
-`avm` then resolves pinned project toolchains (`.araba-toolchain`,
-`.araba/toolchain/`) or the default version — see the shim resolution order
-above. Toolchain bundles themselves come from
-[SOG-web/araba-dist](https://github.com/SOG-web/araba-dist) (binaries only).
-
-## Repository layout
-
-- `avm.zig` / `build.zig` — the avm source (`zig build` / `zig build-exe avm.zig`)
-- `arabaw.template` / `arabaw.ps1.template` — wrapper scripts embedded by
-  `avm wrapper init` (canonical copies also live in the compiler repo under
-  `tools/arabaw/`; byte-equality is enforced by `test_avm.sh`)
-- `arabaw-templates/` — the same wrapper scripts as standalone files for
-  projects that prefer to vendor `./arabaw` directly
-- `install.sh` / `install.ps1` — release installers
-- `test_avm.sh` — end-to-end avm tests (fake `file://` toolchain mirror)

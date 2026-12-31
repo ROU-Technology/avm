@@ -1,10 +1,10 @@
 #!/bin/sh
 # One-command installer for avm (Araba Version Manager) + toolchain shims.
 #
-#   curl -fsSL https://github.com/SOG-web/avm/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/ROU-Technology/avm/releases/latest/download/install.sh | sh
 #   sh install.sh --version 0.1.0 --no-modify-path
 #
-# Downloads avm-<host>.tar.gz from a SOG-web/avm release, verifies its
+# Downloads avm-<host>.tar.gz from a ROU-Technology/avm release, verifies its
 # SHA-256 against avm-<host>-SHA256SUMS, installs `avm` plus the
 # `araba`/`araba-lsp`/`araba-dap` shims into ${AVM_HOME:-$HOME/.avm}/bin,
 # and (unless --no-modify-path) adds that directory to PATH via your shell
@@ -13,7 +13,7 @@
 #
 # Environment:
 #   AVM_HOME                 install root (default: $HOME/.avm)
-#   AVM_REPO                 GitHub owner/name (default: SOG-web/avm)
+#   AVM_REPO                 GitHub owner/name (default: ROU-Technology/avm)
 #   AVM_DOWNLOAD_BASE_URL    directory URL holding release assets (https://
 #                            or file://); overrides --version.
 set -eu
@@ -167,6 +167,6 @@ fi
 
 say "done. Next steps:"
 say "  export PATH=\"$BIN:\$PATH\"   # or restart your shell"
-say "  avm install <version>        # fetch a toolchain (see SOG-web/araba-dist)"
+say "  avm install <version>        # fetch a toolchain (see ROU-Technology/araba-dist)"
 say "  avm env                      # print the PATH snippet for your shell"
 "$BIN/avm" --help >/dev/null 2>&1 || true
