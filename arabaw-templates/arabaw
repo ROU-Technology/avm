@@ -1,0 +1,273 @@
+#!/bin/sh
+# arabaw — per-project Ara toolchain wrapper.
+#
+# Resolution order for a tool (araba, araba-lsp, araba-dap):
+#   1. <project>/.araba/toolchain/bin/<tool>          (project-local, offline)
+#   2. ${AVM_HOME:-$HOME/.avm}/toolchains/<version>/bin/<tool>
+#      (<version> parsed from ./.araba-toolchain)
+#   3. Auto-download araba-<host>.tar.gz from dist_url, verify the SHA-256
+#      recorded in .araba-toolchain, extract atomically into the cache above.
+#   4. If the project carries no pin at all: the avm default toolchain, then
+#      a tool found on PATH. A pinned project never falls through silently.
+#
+# Subcommands: lsp, dap, setup, which [tool]; anything else is forwarded
+# verbatim to `araba` (build, test, run, fmt, check, docs, ...).
+set -eu
+
+die() {
+    printf 'arabaw: %s\n' "$*" >&2
+    exit 1
+}
+
+# --- locate project root (directory containing this script) -----------------
+self_dir=$0
+case $self_dir in
+    */*) script_dir=$(CDPATH='' cd -- "$(dirname -- "$self_dir")" && pwd) ;;
+    *) script_dir=$(CDPATH='' cd -- "$(command -v -- "$self_dir" | while IFS= read -r p; do dirname -- "$p"; done)" && pwd) ;;
+esac
+root=$script_dir
+[ -n "${script_dir:-}" ] || die "cannot determine script directory"
+
+# --- host triple -------------------------------------------------------------
+os_name=$(uname -s)
+machine=$(uname -m)
+case "$os_name:$machine" in
+    Linux:x86_64|Linux:amd64) host=linux-x86_64; host_key=linux_x86_64 ;;
+    Linux:aarch64|Linux:arm64) host=linux-arm64; host_key=linux_arm64 ;;
+    Darwin:arm64) host=macos-arm64; host_key=macos_arm64 ;;
+    *) die "unsupported host '$os_name/$machine' (supported: linux-x86_64, linux-arm64, macos-arm64)" ;;
+esac
+archive_name="araba-$host.tar.gz"
+
+avm_home=${AVM_HOME:-${HOME:-}/.avm}
+[ -n "${HOME:-}" ] || [ -n "${AVM_HOME:-}" ] || die "set HOME or AVM_HOME"
+
+# --- find + parse .araba-toolchain -------------------------------------------
+pin_file=
+dir=$root
+while [ "$dir" != "/" ] && [ -n "$dir" ]; do
+    if [ -f "$dir/.araba-toolchain" ]; then pin_file=$dir/.araba-toolchain; break; fi
+    dir=$(dirname -- "$dir")
+done
+if [ -z "$pin_file" ]; then
+    dir=$PWD
+    while [ "$dir" != "/" ] && [ -n "$dir" ]; do
+        if [ -f "$dir/.araba-toolchain" ]; then pin_file=$dir/.araba-toolchain; break; fi
+        dir=$(dirname -- "$dir")
+    done
+fi
+
+# Strip // comments that follow whitespace (URLs contain https://).
+pin_value() {
+    # $1 = field name (without leading dot)
+    [ -n "$pin_file" ] || return 0
+    sed -E 's/[[:space:]]\/\/.*$//' "$pin_file" \
+        | grep -E "^[[:space:]]*\.$1[[:space:]]*=" \
+        | head -n 1 \
+        | sed -E 's/^[^"]*"([^"]*)".*$/\1/' || true
+}
+
+pin_version=$(pin_value version)
+pin_version=${pin_version#v}
+pin_dist_url=$(pin_value dist_url)
+pin_sha=$(pin_value "$host_key")
+
+# --- download helpers ---------------------------------------------------------
+fetch_to() {
+    # $1 = url, $2 = destination path
+    url=$1
+    dest=$2
+    case $url in
+        file://*)
+            src=${url#file://}
+            case $src in
+                localhost/*) src=${src#localhost} ;;
+            esac
+            [ -f "$src" ] || die "file:// source not found: $src"
+            cp -- "$src" "$dest"
+            ;;
+        *)
+            if command -v curl >/dev/null 2>&1; then
+                curl -fsSL -o "$dest" "$url" || die "download failed: $url"
+            elif command -v wget >/dev/null 2>&1; then
+                wget -q -O "$dest" "$url" || die "download failed: $url"
+            else
+                die "neither curl nor wget found; cannot download $url"
+            fi
+            ;;
+    esac
+}
+
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | awk '{print $1}'
+    else
+        die "neither sha256sum nor shasum found; cannot verify download"
+    fi
+}
+
+download_toolchain() {
+    # Ensures toolchains/<pin_version> exists in the avm cache. Returns 0 on
+    # success, leaves no partial state behind on failure.
+    [ -n "$pin_version" ] || die "no .araba-toolchain pin found (looked in $root and ancestors of $PWD); run 'avm wrapper init' or create one"
+    dist_url=$pin_dist_url
+    [ -n "$dist_url" ] || dist_url="https://github.com/SOG-web/araba-dist/releases/download/v$pin_version"
+    dist_url=${dist_url%/}
+    url="$dist_url/$archive_name"
+
+    toolchains_dir="$avm_home/toolchains"
+    mkdir -p "$toolchains_dir"
+    tmp_dir=$(mktemp -d "$toolchains_dir/.tmp-$pin_version.XXXXXX")
+    # shellcheck disable=SC2064
+    trap 'rm -rf "$tmp_dir"' EXIT INT TERM
+
+    printf 'arabaw: downloading %s\n' "$url" >&2
+    fetch_to "$url" "$tmp_dir/$archive_name"
+
+    if [ -n "$pin_sha" ]; then
+        actual=$(sha256_of "$tmp_dir/$archive_name")
+        expected=$(printf '%s' "$pin_sha" | tr '[:upper:]' '[:lower:]')
+        [ "$actual" = "$expected" ] || die "SHA-256 mismatch for $archive_name: expected $expected, got $actual (nothing extracted)"
+        printf 'arabaw: SHA-256 verified\n' >&2
+    else
+        printf 'arabaw: warning: no SHA-256 recorded for %s in .araba-toolchain; skipping verification\n' "$host_key" >&2
+    fi
+
+    mkdir -p "$tmp_dir/extract"
+    tar -xzf "$tmp_dir/$archive_name" -C "$tmp_dir/extract" \
+        || die "failed to extract $archive_name"
+
+    bundle_root=$tmp_dir/extract
+    if [ ! -x "$bundle_root/bin/araba" ]; then
+        # Tolerate a bundle wrapped in a single top-level directory.
+        found=
+        for cand in "$tmp_dir"/extract/*/; do
+            [ -d "$cand" ] || continue
+            if [ -x "$cand/bin/araba" ]; then found=${cand%/}; break; fi
+        done
+        [ -n "$found" ] || die "archive $archive_name does not contain bin/araba"
+        bundle_root=$found
+    fi
+
+    dest="$toolchains_dir/$pin_version"
+    if [ -e "$dest" ]; then
+        printf 'arabaw: toolchain %s already present (keeping existing)\n' "$pin_version" >&2
+    else
+        mv "$bundle_root" "$dest"
+        printf 'arabaw: installed toolchain %s to %s\n' "$pin_version" "$dest" >&2
+    fi
+    rm -rf "$tmp_dir"
+    trap - EXIT INT TERM
+}
+
+# --- resolution ---------------------------------------------------------------
+resolve_tool() {
+    # $1 = tool name, $2 = "download" or "no-download"
+    tool=$1
+    allow_download=$2
+
+    # 1. Project-local toolchain.
+    p="$root/.araba/toolchain/bin/$tool"
+    if [ -x "$p" ]; then printf '%s\n' "$p"; return 0; fi
+
+    # 2./3. Pinned toolchain in the avm cache (download if asked + missing).
+    if [ -n "$pin_version" ]; then
+        p="$avm_home/toolchains/$pin_version/bin/$tool"
+        if [ -x "$p" ]; then printf '%s\n' "$p"; return 0; fi
+        if [ "$allow_download" = "download" ]; then
+            download_toolchain
+            p="$avm_home/toolchains/$pin_version/bin/$tool"
+            if [ -x "$p" ]; then printf '%s\n' "$p"; return 0; fi
+        fi
+        return 1
+    fi
+
+    # 4. Unpinned project: avm default, then PATH.
+    if [ -f "$avm_home/default" ]; then
+        def_version=$(tr -d '[:space:]' < "$avm_home/default" || true)
+        def_version=${def_version#v}
+        if [ -n "$def_version" ]; then
+            p="$avm_home/toolchains/$def_version/bin/$tool"
+            if [ -x "$p" ]; then printf '%s\n' "$p"; return 0; fi
+        fi
+    fi
+    if p=$(command -v -- "$tool" 2>/dev/null); then
+        printf '%s\n' "$p"; return 0
+    fi
+    return 1
+}
+
+valid_tool() {
+    case $1 in
+        araba|araba-lsp|araba-dap) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+usage() {
+    cat <<'EOF'
+Usage: ./arabaw <command> [args...]
+       ./arabaw lsp [args...]        exec araba-lsp
+       ./arabaw dap [args...]        exec araba-dap
+       ./arabaw setup                ensure the pinned toolchain is present
+       ./arabaw which [tool]         print the resolved tool path
+
+Any other arguments are forwarded to `araba` (build, test, run, fmt,
+check, docs, ...). The toolchain version is pinned by .araba-toolchain;
+see tools/arabaw/README.md.
+EOF
+}
+
+# --- dispatch ------------------------------------------------------------------
+cmd=${1:-}
+case $cmd in
+    lsp)
+        shift
+        tool_path=$(resolve_tool araba-lsp download) \
+            || die "araba-lsp not found for pinned version '${pin_version:-unknown}'; run ./arabaw setup"
+        exec "$tool_path" "$@"
+        ;;
+    dap)
+        shift
+        tool_path=$(resolve_tool araba-dap download) \
+            || die "araba-dap not found for pinned version '${pin_version:-unknown}'; run ./arabaw setup"
+        exec "$tool_path" "$@"
+        ;;
+    setup)
+        shift
+        if [ $# -gt 0 ]; then die "setup takes no arguments"; fi
+        araba_path=$(resolve_tool araba download) || die "failed to obtain araba"
+        for t in araba-lsp araba-dap; do
+            resolve_tool "$t" no-download >/dev/null \
+                || die "$t missing from toolchain '${pin_version:-unknown}' at $avm_home/toolchains/"
+        done
+        printf 'arabaw: toolchain ready\n'
+        printf '  araba:     %s\n' "$araba_path"
+        printf '  araba-lsp: %s\n' "$(resolve_tool araba-lsp no-download)"
+        printf '  araba-dap: %s\n' "$(resolve_tool araba-dap no-download)"
+        printf '  version:   %s\n' "${pin_version:-unknown}"
+        ;;
+    which)
+        shift
+        tool=${1:-araba}
+        valid_tool "$tool" || die "unknown tool '$tool' (expected araba, araba-lsp, or araba-dap)"
+        [ $# -le 1 ] || die "which takes at most one argument"
+        tool_path=$(resolve_tool "$tool" no-download) \
+            || die "no $tool found (project-local, cache, or PATH); run ./arabaw setup to download the pinned toolchain"
+        printf '%s\n' "$tool_path"
+        ;;
+    --help|-h|help)
+        usage
+        ;;
+    "")
+        usage >&2
+        exit 1
+        ;;
+    *)
+        tool_path=$(resolve_tool araba download) \
+            || die "araba not found for pinned version '${pin_version:-unknown}'; run ./arabaw setup"
+        exec "$tool_path" "$@"
+        ;;
+esac

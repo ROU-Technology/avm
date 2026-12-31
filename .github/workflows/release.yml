@@ -1,0 +1,83 @@
+name: avm release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.host }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: linux-x86_64
+            runner: ubuntu-24.04
+            target: x86_64-linux
+          - host: linux-arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-linux
+          - host: macos-arm64
+            runner: macos-14
+            target: aarch64-macos
+          - host: windows-x86_64
+            runner: windows-latest
+            target: x86_64-windows
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Zig 0.16.0
+        shell: bash
+        run: |
+          case "${{ matrix.host }}" in
+            macos-*) URL=https://ziglang.org/download/0.16.0/zig-aarch64-macos-0.16.0.tar.xz ;;
+            windows-*) URL=https://ziglang.org/download/0.16.0/zig-x86_64-windows-0.16.0.zip ;;
+            linux-arm64) URL=https://ziglang.org/download/0.16.0/zig-aarch64-linux-0.16.0.tar.xz ;;
+            *) URL=https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz ;;
+          esac
+          curl -fsSL -o zig.dl "$URL"
+          case "$URL" in
+            *.zip) unzip -q zig.dl ;;
+            *) tar -xJf zig.dl ;;
+          esac
+          ZIG=$(find . -maxdepth 2 -name zig -o -maxdepth 2 -name zig.exe | head -1)
+          echo "$(dirname "$ZIG")" >> "$GITHUB_PATH"
+          "$ZIG" version
+      - name: Build and package
+        shell: bash
+        run: |
+          zig build-exe -OReleaseFast -target ${{ matrix.target }} -fPIE -femit-bin=avm avm.zig
+          if [ "${{ matrix.host }}" = "windows-x86_64" ]; then
+            mv avm avm.exe
+            python3 -c "import zipfile; zipfile.ZipFile('avm-${{ matrix.host }}.zip','w',zipfile.ZIP_DEFLATED).write('avm.exe','avm.exe')"
+            (cd . && sha256sum avm-${{ matrix.host }}.zip | sed 's| .*|  avm-${{ matrix.host }}.zip|' > avm-${{ matrix.host }}-SHA256SUMS)
+          else
+            tar -czf avm-${{ matrix.host }}.tar.gz avm
+            sha256sum avm-${{ matrix.host }}.tar.gz | sed 's| .*|  avm-${{ matrix.host }}.tar.gz|' > avm-${{ matrix.host }}-SHA256SUMS
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: avm-${{ matrix.host }}
+          path: |
+            avm-*-SHA256SUMS
+            avm-*.tar.gz
+            avm-*.zip
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" assets/* --repo "${{ github.repository }}" --title "avm ${GITHUB_REF_NAME}" --generate-notes
