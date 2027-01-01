@@ -35,7 +35,8 @@ case "$os_name:$machine" in
     Linux:x86_64|Linux:amd64) host=linux-x86_64; host_key=linux_x86_64 ;;
     Linux:aarch64|Linux:arm64) host=linux-arm64; host_key=linux_arm64 ;;
     Darwin:arm64) host=macos-arm64; host_key=macos_arm64 ;;
-    *) die "unsupported host '$os_name/$machine' (supported: linux-x86_64, linux-arm64, macos-arm64)" ;;
+    Darwin:x86_64) host=macos-x86_64; host_key=macos_x86_64 ;;
+    *) die "unsupported host '$os_name/$machine' (supported: linux-x86_64, linux-arm64, macos-arm64, macos-x86_64)" ;;
 esac
 archive_name="araba-$host.tar.gz"
 

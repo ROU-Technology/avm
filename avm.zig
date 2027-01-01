@@ -275,6 +275,7 @@ fn hostInfo(ctx: *Ctx) ?Host {
         },
         .macos => switch (arch) {
             .aarch64 => "macos-arm64",
+            .x86_64 => "macos-x86_64",
             else => return null,
         },
         .windows => switch (arch) {
@@ -624,7 +625,7 @@ fn installToolchain(ctx: *Ctx, version_in: []const u8, dist_url_in: ?[]const u8,
     }
 
     const host = hostInfo(ctx) orelse {
-        printErr(ctx, "avm: unsupported host {s}/{s} (supported: linux-x86_64, linux-arm64, macos-arm64, windows-x86_64)\n", .{ @tagName(builtin.os.tag), @tagName(builtin.cpu.arch) });
+        printErr(ctx, "avm: unsupported host {s}/{s} (supported: linux-x86_64, linux-arm64, macos-arm64, macos-x86_64, windows-x86_64)\n", .{ @tagName(builtin.os.tag), @tagName(builtin.cpu.arch) });
         return error.UnsupportedHost;
     };
     const dist_url = if (dist_url_in) |u| u else try defaultDistUrl(ctx, version);
@@ -1151,7 +1152,7 @@ fn cmdWrapperInit(ctx: *Ctx, args: []const []const u8) !u8 {
 
     // Best-effort digest for the current host from the release SHA256SUMS.
     var digests = std.StringHashMap([]const u8).init(ctx.alloc);
-    const host_keys = [_][]const u8{ "linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64" };
+    const host_keys = [_][]const u8{ "linux_x86_64", "linux_arm64", "macos_arm64", "macos_x86_64", "windows_x86_64" };
     for (host_keys) |k| try digests.put(k, "");
     const skip_fetch = ctx.env("AVM_WRAPPER_SKIP_SHA_FETCH") != null and std.mem.eql(u8, ctx.env("AVM_WRAPPER_SKIP_SHA_FETCH").?, "1");
     if (!skip_fetch) {

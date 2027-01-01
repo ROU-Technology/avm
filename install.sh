@@ -71,7 +71,7 @@ case "$(uname -m)" in
   *) die "unsupported architecture: $(uname -m)" ;;
 esac
 case "$os-$arch" in
-  linux-x86_64 | linux-arm64 | macos-arm64) host=$os-$arch ;;
+  linux-x86_64 | linux-arm64 | macos-arm64 | macos-x86_64) host=$os-$arch ;;
   *) die "no avm release binary is published for $os-$arch yet; build from source (zig build in the avm repo)" ;;
 esac
 

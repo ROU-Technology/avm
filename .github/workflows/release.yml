@@ -25,6 +25,9 @@ jobs:
           - host: macos-arm64
             runner: blacksmith-6vcpu-macos-latest;scheduling=flex
             target: aarch64-macos
+          - host: macos-x86_64
+            runner: blacksmith-6vcpu-macos-latest;scheduling=flex
+            target: x86_64-macos
           - host: windows-x86_64
             runner: windows-latest
             target: x86_64-windows
