@@ -18,7 +18,7 @@
 #                            or file://); overrides --version.
 set -eu
 
-REPO=${AVM_REPO:-SOG-web/avm}
+REPO=${AVM_REPO:-ROU-Technology/avm}
 AVM_HOME=${AVM_HOME:-${HOME:?HOME is not set}/.avm}
 VERSION=latest
 MODIFY_PATH=1
